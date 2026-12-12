@@ -144,27 +144,44 @@ module AtlasRb
 
     # Reset the connected Atlas instance to a clean state.
     #
-    # Atlas serves `GET /reset` with `require_auth` **skipped** (it is env-gated,
-    # not principal-gated), so this call uses **optional auth**: it signs an
+    # Atlas serves `GET /reset` with `require_auth` **skipped**. Development
+    # and test need no credential. **Staging needs the system token**, which
+    # Atlas compares directly, with no `User` lookup, and answers `404`
+    # without it.
+    #
+    # So this call sends `Rails.application.credentials.atlas_system_token`
+    # through {AtlasRb::FaradayHelper#system_connection} when the host has
+    # one configured. Otherwise it uses **optional auth**: it signs an
     # assertion when a credential is available, and sends no `Authorization`
-    # header otherwise — never raising {AtlasRb::ConfigurationError} for lack of
+    # header otherwise, never raising {AtlasRb::ConfigurationError} for lack of
     # one. That lets a test `before(:suite)` reset before any acting nuid is set.
     #
-    # @param nuid [String, nil] optional acting user's NUID. When a signing key
-    #   is configured it is signed into the assertion `sub`; otherwise it is
-    #   unused (Atlas ignores it on this endpoint). Mostly here for symmetry.
+    # @param nuid [String, nil] optional acting user's NUID. Used only on the
+    #   optional-auth path, where a signing key signs it into the assertion
+    #   `sub`; Atlas ignores it on this endpoint. Mostly here for symmetry.
     # @param on_behalf_of [String, nil] optional NUID. Falls through to
     #   {AtlasRb.config}.default_on_behalf_of when omitted.
     # @return [String, nil] the raw response body from `GET /reset`, or `nil`
-    #   on a `404`.
-    # @raise [AtlasRb::ResourceError] on any other non-2xx — notably where the
-    #   env gate is closed. A reset that did not happen has to be loud: a suite
-    #   that carries on against un-wiped state fails somewhere else entirely.
+    #   on a `404`. Atlas answers `404` where the reset is closed: in
+    #   production, and in staging without the system token.
+    # @raise [AtlasRb::ResourceError] on any other non-2xx.
     #
     # @example
     #   AtlasRb::Reset.clean
     def self.clean(nuid: nil, on_behalf_of: nil)
-      connection({}, nuid, on_behalf_of: on_behalf_of, auth: :optional).get("/reset")&.body
+      conn = if system_token?
+               system_connection({}, on_behalf_of: on_behalf_of)
+             else
+               connection({}, nuid, on_behalf_of: on_behalf_of, auth: :optional)
+             end
+      conn.get("/reset")&.body
     end
+
+    # A host without Rails, or without the credential, resets with optional
+    # auth, as development and test allow.
+    def self.system_token?
+      defined?(Rails) && !Rails.application.credentials.atlas_system_token.to_s.empty?
+    end
+    private_class_method :system_token?
   end
 end

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.29.12
+
+### Changed — `Reset.clean` sends the system token when the host has one
+
+`Reset.clean` sends `Rails.application.credentials.atlas_system_token`, through
+the system connection, when it is configured. Atlas 0.7.18 asks for the system
+token on `GET /reset` in staging, and answers `404` without it. Development and
+test still need no credential, so a host without the token keeps the optional
+auth it had.
+
+A `404` still returns `nil`. In staging, a `nil` now also means that the
+system token is missing or wrong, so the reset did not happen.
+
 ## 1.29.11
 
 ### Added — previews in any metadata format, and the format list
