@@ -10,8 +10,14 @@ token on `GET /reset` in staging, and answers `404` without it. Development and
 test still need no credential, so a host without the token keeps the optional
 auth it had.
 
-A `404` still returns `nil`. In staging, a `nil` now also means that the
-system token is missing or wrong, so the reset did not happen.
+### Fixed — `Reset.clean` raises when Atlas refuses the reset
+
+`Reset.clean` raises `AtlasRb::ResourceError` on any non-2xx, `404`
+included. It used to return the `404` body, which is as empty as a real
+reset's `204` body, so a refused reset looked like a successful one. Atlas
+answers `404` where the reset is closed: in production, and in staging
+without the system token. A caller that called `Reset.clean` against
+production and relied on a quiet return must now rescue the error.
 
 ## 1.29.11
 

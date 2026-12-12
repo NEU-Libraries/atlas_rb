@@ -161,10 +161,12 @@ module AtlasRb
     #   `sub`; Atlas ignores it on this endpoint. Mostly here for symmetry.
     # @param on_behalf_of [String, nil] optional NUID. Falls through to
     #   {AtlasRb.config}.default_on_behalf_of when omitted.
-    # @return [String, nil] the raw response body from `GET /reset`, or `nil`
-    #   on a `404`. Atlas answers `404` where the reset is closed: in
-    #   production, and in staging without the system token.
-    # @raise [AtlasRb::ResourceError] on any other non-2xx.
+    # @return [String] the raw response body from `GET /reset`, usually empty.
+    # @raise [AtlasRb::ResourceError] on any non-2xx, `404` included. Atlas
+    #   answers `404` where the reset is closed: in production, and in staging
+    #   without the system token. A reset that did not happen has to be loud: a
+    #   suite or task that carries on against un-wiped state fails somewhere
+    #   else entirely.
     #
     # @example
     #   AtlasRb::Reset.clean
@@ -174,7 +176,11 @@ module AtlasRb
              else
                connection({}, nuid, on_behalf_of: on_behalf_of, auth: :optional)
              end
-      conn.get("/reset")&.body
+      resp = conn.get("/reset")
+      return resp.body if resp.success?
+
+      raise AtlasRb::ResourceError.new("#{request_target(resp)} → #{resp.status}: the reset did not run",
+                                       response: resp)
     end
 
     # A host without Rails, or without the credential, resets with optional
